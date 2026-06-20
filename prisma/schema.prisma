@@ -1,0 +1,255 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?
+  role          String    @default("viewer")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+  auditLogs     AuditLog[]
+  companyUsers  CompanyUser[]
+
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model Company {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  payrollRecords     PayrollRecord[]
+  bankTransactions   BankTransaction[]
+  reconciliations    ReconciliationResult[]
+  companyUsers       CompanyUser[]
+  importedFiles      ImportedFile[]
+  employees          Employee[]
+
+  @@map("companies")
+}
+
+model CompanyUser {
+  id        String  @id @default(cuid())
+  userId    String
+  companyId String
+  role      String  @default("viewer")
+
+  user    User    @relation(fields: [userId], references: [id])
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@unique([userId, companyId])
+  @@map("company_users")
+}
+
+model Employee {
+  id             String   @id @default(cuid())
+  globalId       String?
+  employeeNumber String
+  firstName      String
+  lastName       String
+  fullName       String
+  department     String?
+  position       String?
+  iban           String?
+  email          String?
+  companyId      String
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  company        Company         @relation(fields: [companyId], references: [id])
+  payrollRecords PayrollRecord[]
+
+  @@unique([employeeNumber, companyId])
+  @@map("employees")
+}
+
+model PayrollRecord {
+  id              String   @id @default(cuid())
+  companyId       String
+  employeeId      String?
+  employeeNumber  String
+  employeeName    String
+  department      String?
+  payrollMonth    Int
+  payrollYear     Int
+  grossSalary     Float
+  netSalary       Float
+  tax             Float    @default(0)
+  socialSecurity  Float    @default(0)
+  pensionEmployee Float    @default(0)
+  pensionEmployer Float    @default(0)
+  iban            String?
+  costCenter      String?
+  currency        String   @default("EUR")
+  importedFileId  String?
+  rawData         String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  company        Company               @relation(fields: [companyId], references: [id])
+  employee       Employee?             @relation(fields: [employeeId], references: [id])
+  importedFile   ImportedFile?         @relation(fields: [importedFileId], references: [id])
+  reconciliations ReconciliationResult[]
+
+  @@unique([companyId, employeeNumber, payrollMonth, payrollYear])
+  @@map("payroll_records")
+}
+
+model BankTransaction {
+  id              String   @id @default(cuid())
+  companyId       String
+  transactionDate DateTime
+  bookingDate     DateTime?
+  amount          Float
+  currency        String   @default("EUR")
+  beneficiaryName String?
+  iban            String?
+  bic             String?
+  reference       String?
+  bookingText     String?
+  accountIban     String?
+  isSalaryPayment Boolean  @default(false)
+  detectedPeriodMonth Int?
+  detectedPeriodYear  Int?
+  detectedEmployeeRef String?
+  importedFileId  String?
+  rawData         String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  company        Company               @relation(fields: [companyId], references: [id])
+  importedFile   ImportedFile?         @relation(fields: [importedFileId], references: [id])
+  reconciliations ReconciliationResult[]
+
+  @@map("bank_transactions")
+}
+
+model ReconciliationResult {
+  id               String   @id @default(cuid())
+  companyId        String
+  payrollRecordId  String?
+  bankTransactionId String?
+  status           String
+  confidence       Float    @default(0)
+  matchReason      String?
+  matchedFields    String?
+  amountVariance   Float?
+  periodMonth      Int?
+  periodYear       Int?
+  manualOverride   Boolean  @default(false)
+  overrideNote     String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  company          Company          @relation(fields: [companyId], references: [id])
+  payrollRecord    PayrollRecord?   @relation(fields: [payrollRecordId], references: [id])
+  bankTransaction  BankTransaction? @relation(fields: [bankTransactionId], references: [id])
+
+  @@map("reconciliation_results")
+}
+
+model ImportedFile {
+  id             String   @id @default(cuid())
+  companyId      String?
+  fileName       String
+  filePath       String
+  fileSize       Int
+  fileHash       String   @unique
+  fileType       String
+  format         String
+  status         String
+  rowCount       Int      @default(0)
+  importedRows   Int      @default(0)
+  skippedRows    Int      @default(0)
+  errorMessage   String?
+  processedAt    DateTime?
+  movedTo        String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  company        Company?          @relation(fields: [companyId], references: [id])
+  payrollRecords PayrollRecord[]
+  bankTransactions BankTransaction[]
+
+  @@map("imported_files")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String
+  entity     String?
+  entityId   String?
+  details    String?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@map("audit_logs")
+}
+
+model ColumnMapping {
+  id           String   @id @default(cuid())
+  fileType     String
+  sourceColumn String
+  targetField  String
+  companyId    String?
+  confidence   Float    @default(1.0)
+  usageCount   Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([fileType, sourceColumn, targetField])
+  @@map("column_mappings")
+}

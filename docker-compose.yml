@@ -1,0 +1,38 @@
+version: '3.8'
+
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - DATABASE_URL=file:/app/data/payroll.db
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET:-change-me-in-production}
+      - NEXTAUTH_URL=http://localhost:3000
+      - WATCH_PATH=/mnt/payroll
+      - PROCESSED_PATH=/mnt/payroll/Processed
+      - FAILED_PATH=/mnt/payroll/Failed
+    volumes:
+      - ./data:/app/data
+      - payroll_drive:/mnt/payroll
+    restart: unless-stopped
+
+  watcher:
+    build: .
+    command: node scripts/watcher.mjs
+    environment:
+      - WATCH_PATH=/mnt/payroll
+      - API_BASE=http://app:3000
+    volumes:
+      - payroll_drive:/mnt/payroll
+    depends_on:
+      - app
+    restart: unless-stopped
+
+volumes:
+  payroll_drive:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${PAYROLL_DRIVE_PATH:-D:/}
